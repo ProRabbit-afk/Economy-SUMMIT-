@@ -222,8 +222,7 @@ player.sendSystemMessage(Component.literal("§aSold " + soldCount + "x " + itemN
 player.sendSystemMessage(Component.literal("§cYou don't have any " + itemName + " to sell!"), true);
 }
 }
-}
-private static int removeItemsFromInventory(Inventory inv, Item target, int maxAmount) {
+    }private static int removeItemsFromInventory(Inventory inv, Item target, int maxAmount) {
 int remaining = maxAmount;
 int removed = 0;
 for (int i = 0; i < inv.getContainerSize(); i++) {
@@ -237,8 +236,7 @@ if (remaining <= 0) break;
 }
 }
 return removed;
-}
-private static double calculateSellContainerTotal(SimpleContainer sellInv) {
+    }private static double calculateSellContainerTotal(SimpleContainer sellInv) {
 double total = 0.0;
 for (int i = 0; i < 45; i++) {
 ItemStack stack = sellInv.getItem(i);
@@ -250,7 +248,7 @@ total += price * stack.getCount();
 }
 }
 return total;
-}private static void updateSellButton(SimpleContainer sellInv) {
+    }private static void updateSellButton(SimpleContainer sellInv) {
 for (int i = 45; i < 53; i++) {
 sellInv.setItem(i, createGrayGlass());
 }
@@ -263,10 +261,10 @@ Component.literal("§7Sell everything above for §a" + sym + formatMoney(total))
 Component.literal("§8The menu stays open — keep loading items in")
 )));
 sellInv.setItem(53, confirm);
-}
-public static void openSellGui(ServerPlayer player) {
+    }public static void openSellGui(ServerPlayer player) {
 SimpleContainer sellInv = new SimpleContainer(54);
-updateSellButton(sellInv);player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
+updateSellButton(sellInv);
+player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
 new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, sellInv, 6) {
 @Override
 public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
@@ -274,8 +272,7 @@ if (slotId >= 45 && slotId < 54) {
 if (slotId == 53 && clicker instanceof ServerPlayer sp) {
 sellItemsInGui(sp, sellInv);
 updateSellButton(sellInv);
-}
-return;
+}return;
 }
 super.clicked(slotId, button, input, clicker);
 updateSellButton(sellInv);
@@ -284,7 +281,8 @@ updateSellButton(sellInv);
 public ItemStack quickMoveStack(Player p, int slot) {
 ItemStack moved = super.quickMoveStack(p, slot);
 updateSellButton(sellInv);
-return moved;@Override
+return moved;
+}@Override
 public void removed(Player closingPlayer) {
 super.removed(closingPlayer);
 if (closingPlayer instanceof ServerPlayer sp) {
@@ -301,8 +299,7 @@ sellInv.setItem(i, ItemStack.EMPTY);
 }
 }
 }, Component.literal("§2§lSell Items")));
-}
-private static void sellItemsInGui(ServerPlayer sp, SimpleContainer sellInv) {
+    }private static void sellItemsInGui(ServerPlayer sp, SimpleContainer sellInv) {
 double totalEarned = 0.0;
 int totalItems = 0;
 for (int i = 0; i < 45; i++) {
