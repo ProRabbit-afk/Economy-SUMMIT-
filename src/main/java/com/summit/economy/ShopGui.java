@@ -199,3 +199,22 @@ public class ShopGui {
                                     if (price > 0) {
                                         totalEarned += price * stack.getCount();
                                         totalItems += stack.getCount();
+sellInv.setStack(i, ItemStack.EMPTY);
+} else {
+if (!sp.getInventory().insertStack(stack)) {
+sp.dropItem(stack, false);
+}
+sellInv.setStack(i, ItemStack.EMPTY);
+}
+}
+}
+if (totalEarned > 0) {
+EconomyManager.addBalance(sp.getUuid(), totalEarned);
+String sym = ModConfig.CONFIG.currencySymbol;
+sp.sendMessage(Text.literal("§aSold " + totalItems + " items for §f" + sym + String.format("%.2f", totalEarned) + "§a!"), false);
+}
+}
+}
+}, Text.literal("§8§lPlace Items to Sell")));
+}
+}
