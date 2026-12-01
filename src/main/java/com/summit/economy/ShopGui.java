@@ -195,7 +195,6 @@ public class ShopGui {
                     }
                 }, Component.literal("§2Shop — " + cleanTitle)));
     }
-
     private static void handleTransaction(ServerPlayer player, ModConfig.ShopItemConfig shopItem, int button, boolean isShift) {
         Item item = getItemFromString(shopItem.item);
         if (item == Items.BARRIER) return;
@@ -215,124 +214,135 @@ public class ShopGui {
                 if (!player.getInventory().add(purchased)) {
                     dropAtPlayer(player, purchased);
                 }
-player.sendSystemMessage(Component.literal("§aBought " + amount + "x " + itemName + " for " + sym + formatMoney(totalCost)), true);
-} else {
-player.sendSystemMessage(Component.literal("§cNot enough money! Need " + sym + formatMoney(totalCost)), true);
-}
-} else if (button == 1) {
-if (shopItem.sellPrice <= 0) {
-player.sendSystemMessage(Component.literal("§cSelling is disabled for " + itemName + "!"), true);
-return;
-}
-int maxToSell = isShift ? 2304 : 1;
-int soldCount = removeItemsFromInventory(player.getInventory(), item, maxToSell);
-if (soldCount > 0) {
-double earned = soldCount * shopItem.sellPrice;
-EconomyManager.addBalance(player.getUUID(), earned);
-player.sendSystemMessage(Component.literal("§aSold " + soldCount + "x " + itemName + " for " + sym + formatMoney(earned)), true);
-} else {
-player.sendSystemMessage(Component.literal("§cYou don't have any " + itemName + " to sell!"), true);
-}
-}
-    }}
-}
-}
-private static int removeItemsFromInventory(Inventory inv, Item target, int maxAmount) {
-int remaining = maxAmount;
-int removed = 0;
-for (int i = 0; i < inv.getContainerSize(); i++) {
-ItemStack stack = inv.getItem(i);
-if (!stack.isEmpty() && stack.is(target)) {
-int take = Math.min(remaining, stack.getCount());
-stack.shrink(take);
-removed += take;
-remaining -= take;
-if (remaining <= 0) break;
-}
-}
-return removed;
-}
-private static double calculateSellContainerTotal(SimpleContainer sellInv) {
-double total = 0.0;
-for (int i = 0; i < 45; i++) {
-ItemStack stack = sellInv.getItem(i);
-if (!stack.isEmpty()) {
-double price = EconomyManager.getSellPrice(stack.getItem());
-if (price > 0) {
-total += price * stack.getCount();
-}
-}
-}
-return total;
-}updateSellButton(SimpleContainer sellInv) {
-for (int i = 45; i < 53; i++) {
-sellInv.setItem(i, createGrayGlass());
-}
-double total = calculateSellContainerTotal(sellInv);
-String sym = ModConfig.CONFIG.currencySymbol;
-ItemStack confirm = new ItemStack(getItemFromString("minecraft:lime_stained_glass_pane"));
-confirm.set(DataComponents.CUSTOM_NAME, Component.literal("§a§l✔ Sell"));
-confirm.set(DataComponents.LORE, new ItemLore(List.of(
-Component.literal("§7Sell everything above for §a" + sym + formatMoney(total)),
-Component.literal("§8The menu stays open — keep loading items in")
-)));
-sellInv.setItem(53, confirm);
-}public static void openSellGui(ServerPlayer player) {
-SimpleContainer sellInv = new SimpleContainer(54);
-updateSellButton(sellInv);
-player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
-new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, sellInv, 6) {
-@Override
-public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
-if (slotId >= 45 && slotId < 54) {
-if (slotId == 53 && clicker instanceof ServerPlayer sp) {
-sellItemsInGui(sp, sellInv);
-updateSellButton(sellInv);
-}
-return;
-}super.clicked(slotId, button, input, clicker);
-updateSellButton(sellInv);
-}
-@Override
-public ItemStack quickMoveStack(Player p, int slot) {
-ItemStack moved = super.quickMoveStack(p, slot);
-updateSellButton(sellInv);
-return moved;
-}
-@Override
-public void removed(Player closingPlayer) {
-super.removed(closingPlayer);
-if (closingPlayer instanceof ServerPlayer sp) {
-sellItemsInGui(sp, sellInv);
-for (int i = 0; i < 45; i++) {
-ItemStack stack = sellInv.getItem(i);
-if (!stack.isEmpty()) {
-if (!sp.getInventory().add(stack)) {
-dropAtPlayer(sp, stack);
-}
-sellInv.setItem(i, ItemStack.EMPTY);
-}
-}
-}
-}
-}, Component.literal("§2§lSell Items")));
-}private static void sellItemsInGui(ServerPlayer sp, SimpleContainer sellInv) {
-double totalEarned = 0.0;
-int totalItems = 0;
-for (int i = 0; i < 45; i++) {
-ItemStack stack = sellInv.getItem(i);
-if (!stack.isEmpty()) {
-double price = EconomyManager.getSellPrice(stack.getItem());
-if (price > 0) {
-totalEarned += price * stack.getCount();
-totalItems += stack.getCount();
-sellInv.setItem(i, ItemStack.EMPTY);
-}
-}
-}if (totalEarned > 0) {
-EconomyManager.addBalance(sp.getUUID(), totalEarned);
-String sym = ModConfig.CONFIG.currencySymbol;
-sp.sendSystemMessage(Component.literal("§aSold " + totalItems + " items for §f" + sym + formatMoney(totalEarned) + "§a!"), false);
-}
-}
+                player.sendSystemMessage(Component.literal("§aBought " + amount + "x " + itemName + " for " + sym + formatMoney(totalCost)), true);
+            } else {
+                player.sendSystemMessage(Component.literal("§cNot enough money! Need " + sym + formatMoney(totalCost)), true);
+            }
+        } else if (button == 1) {
+            if (shopItem.sellPrice <= 0) {
+                player.sendSystemMessage(Component.literal("§cSelling is disabled for " + itemName + "!"), true);
+                return;
+            }
+            int maxToSell = isShift ? 2304 : 1;
+            int soldCount = removeItemsFromInventory(player.getInventory(), item, maxToSell);
+            if (soldCount > 0) {
+                double earned = soldCount * shopItem.sellPrice;
+                EconomyManager.addBalance(player.getUUID(), earned);
+                player.sendSystemMessage(Component.literal("§aSold " + soldCount + "x " + itemName + " for " + sym + formatMoney(earned)), true);
+            } else {
+                player.sendSystemMessage(Component.literal("§cYou don't have any " + itemName + " to sell!"), true);
+            }
+        }
+    }
+
+    private static int removeItemsFromInventory(Inventory inv, Item target, int maxAmount) {
+        int remaining = maxAmount;
+        int removed = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack stack = inv.getItem(i);
+            if (!stack.isEmpty() && stack.is(target)) {
+                int take = Math.min(remaining, stack.getCount());
+                stack.shrink(take);
+                removed += take;
+                remaining -= take;
+                if (remaining <= 0) break;
+            }
+        }
+        return removed;
+    }
+
+    private static double calculateSellContainerTotal(SimpleContainer sellInv) {
+        double total = 0.0;
+        for (int i = 0; i < 45; i++) {
+            ItemStack stack = sellInv.getItem(i);
+            if (!stack.isEmpty()) {
+                double price = EconomyManager.getSellPrice(stack.getItem());
+                if (price > 0) {
+                    total += price * stack.getCount();
+                }
+            }
+        }
+        return total;
+    }
+
+    private static void updateSellButton(SimpleContainer sellInv) {
+        for (int i = 45; i < 53; i++) {
+            sellInv.setItem(i, createGrayGlass());
+        }
+        double total = calculateSellContainerTotal(sellInv);
+        String sym = ModConfig.CONFIG.currencySymbol;
+        ItemStack confirm = new ItemStack(getItemFromString("minecraft:lime_stained_glass_pane"));
+        confirm.set(DataComponents.CUSTOM_NAME, Component.literal("§a§l✔ Sell"));
+        confirm.set(DataComponents.LORE, new ItemLore(List.of(
+                Component.literal("§7Sell everything above for §a" + sym + formatMoney(total)),
+                Component.literal("§8The menu stays open — keep loading items in")
+        )));
+        sellInv.setItem(53, confirm);
+    }
+
+    public static void openSellGui(ServerPlayer player) {
+        SimpleContainer sellInv = new SimpleContainer(54);
+        updateSellButton(sellInv);
+
+        player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
+                new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, sellInv, 6) {
+                    @Override
+                    public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
+                        if (slotId >= 45 && slotId < 54) {
+                            if (slotId == 53 && clicker instanceof ServerPlayer sp) {
+                                sellItemsInGui(sp, sellInv);
+                                updateSellButton(sellInv);
+                            }
+                            return;
+                        }
+                        super.clicked(slotId, button, input, clicker);
+                        updateSellButton(sellInv);
+                    }
+
+                    @Override
+                    public ItemStack quickMoveStack(Player p, int slot) {
+                        ItemStack moved = super.quickMoveStack(p, slot);
+                        updateSellButton(sellInv);
+                        return moved;
+                    }
+
+                    @Override
+                    public void removed(Player closingPlayer) {
+                        super.removed(closingPlayer);
+                        if (closingPlayer instanceof ServerPlayer sp) {
+                            sellItemsInGui(sp, sellInv);
+                            for (int i = 0; i < 45; i++) {
+                                ItemStack stack = sellInv.getItem(i);
+                                if (!stack.isEmpty()) {
+                                    if (!sp.getInventory().add(stack)) {
+                                        dropAtPlayer(sp, stack);
+                                    }
+                                    sellInv.setItem(i, ItemStack.EMPTY);
+                                }
+                            }
+                        }
+                    }
+                }, Component.literal("§2§lSell Items")));
+    }
+
+    private static void sellItemsInGui(ServerPlayer sp, SimpleContainer sellInv) {
+        double totalEarned = 0.0;
+        int totalItems = 0;
+        for (int i = 0; i < 45; i++) {
+            ItemStack stack = sellInv.getItem(i);
+            if (!stack.isEmpty()) {
+                double price = EconomyManager.getSellPrice(stack.getItem());
+                if (price > 0) {
+                    totalEarned += price * stack.getCount();
+                    totalItems += stack.getCount();
+                    sellInv.setItem(i, ItemStack.EMPTY);
+                }
+            }
+        }
+        if (totalEarned > 0) {
+            EconomyManager.addBalance(sp.getUUID(), totalEarned);
+            String sym = ModConfig.CONFIG.currencySymbol;
+            sp.sendSystemMessage(Component.literal("§aSold " + totalItems + " items for §f" + sym + formatMoney(totalEarned) + "§a!"), false);
+        }
+    }
 }
