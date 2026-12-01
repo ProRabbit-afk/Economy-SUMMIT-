@@ -32,10 +32,16 @@ public class ShopGui {
         return Items.BARRIER;
     }
 
-    private static ItemStack createFiller() {
+    private static ItemStack createGrayGlass() {
         ItemStack pane = new ItemStack(getItemFromString("minecraft:gray_stained_glass_pane"));
         pane.set(DataComponents.CUSTOM_NAME, Component.literal(" "));
         return pane;
+    }
+
+    private static ItemStack createCloseButton() {
+        ItemStack barrier = new ItemStack(Items.BARRIER);
+        barrier.set(DataComponents.CUSTOM_NAME, Component.literal("§c§lClose"));
+        return barrier;
     }
 
     private static void dropAtPlayer(ServerPlayer player, ItemStack stack) {
@@ -43,33 +49,52 @@ public class ShopGui {
         player.level().addFreshEntity(entity);
     }
 
-    public static void openMainShop(ServerPlayer player) {
-        SimpleContainer inv = new SimpleContainer(27);
-        for (int i = 0; i < 27; i++) {
-            inv.setItem(i, createFiller());
+    private static String formatMoney(double val) {
+        if (val == Math.floor(val)) {
+            return String.format("%.0f", val);
         }
+        return String.format("%.2f", val);
+    }
+
+    public static void openMainShop(ServerPlayer player) {
+        SimpleContainer inv = new SimpleContainer(54);
+        for (int i = 45; i < 54; i++) {
+            inv.setItem(i, createGrayGlass());
+        }
+
+        String sym = ModConfig.CONFIG.currencySymbol;
+        ItemStack balIcon = new ItemStack(Items.SUNFLOWER);
+        balIcon.set(DataComponents.CUSTOM_NAME, Component.literal("§e§lBalance: §f" + sym + formatMoney(EconomyManager.getBalance(player.getUUID()))));
+        inv.setItem(49, balIcon);
+        inv.setItem(53, createCloseButton());
 
         List<Map.Entry<String, ModConfig.CategoryConfig>> entries = new ArrayList<>(ModConfig.CONFIG.shopCategories.entrySet());
         for (Map.Entry<String, ModConfig.CategoryConfig> entry : entries) {
             ModConfig.CategoryConfig cat = entry.getValue();
-            if (cat.slot >= 0 && cat.slot < 27) {
+            if (cat.slot >= 0 && cat.slot < 45) {
                 ItemStack icon = new ItemStack(getItemFromString(cat.icon));
                 icon.set(DataComponents.CUSTOM_NAME, Component.literal(cat.displayName));
                 icon.set(DataComponents.LORE, new ItemLore(List.of(
-                        Component.literal("§7Click to browse " + cat.displayName)
+                        Component.literal("§7" + cat.items.size() + " item(s)"),
+                        Component.literal("§8Click to browse")
                 )));
                 inv.setItem(cat.slot, icon);
             }
         }
 
         player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
-                new ChestMenu(MenuType.GENERIC_9x3, containerId, playerInventory, inv, 3) {
+                new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, inv, 6) {
                     @Override
                     public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
-                        if (slotId >= 0 && slotId < 27 && clicker instanceof ServerPlayer sp) {
+                        if (!(clicker instanceof ServerPlayer sp)) return;
+                        if (slotId == 53) {
+                            sp.closeContainer();
+                            return;
+                        }
+                        if (slotId >= 0 && slotId < 45) {
                             for (Map.Entry<String, ModConfig.CategoryConfig> entry : entries) {
                                 if (entry.getValue().slot == slotId) {
-                                    openCategoryShop(sp, entry.getValue());
+                                    openCategoryShop(sp, entry.getValue(), 0);
                                     return;
                                 }
                             }
@@ -80,57 +105,82 @@ public class ShopGui {
                     public ItemStack quickMoveStack(Player p, int slot) {
                         return ItemStack.EMPTY;
                     }
-                }, Component.literal("§8§lEconomy(SUMMIT) §7- §0Shop")));
+                }, Component.literal("§2§lShop")));
     }
 
-    public static void openCategoryShop(ServerPlayer player, ModConfig.CategoryConfig category) {
+    public static void openCategoryShop(ServerPlayer player, ModConfig.CategoryConfig category, int page) {
         SimpleContainer inv = new SimpleContainer(54);
-        for (int i = 0; i < 54; i++) {
-            inv.setItem(i, createFiller());
+        for (int i = 45; i < 54; i++) {
+            inv.setItem(i, createGrayGlass());
         }
+
+        int itemsPerPage = 45;
+        int totalPages = Math.max(1, (int) Math.ceil((double) category.items.size() / itemsPerPage));
+        int safePage = Math.max(0, Math.min(page, totalPages - 1));
+        int startIndex = safePage * itemsPerPage;
+        int endIndex = Math.min(startIndex + itemsPerPage, category.items.size());
 
         String sym = ModConfig.CONFIG.currencySymbol;
-        for (ModConfig.ShopItemConfig shopItem : category.items) {
-            if (shopItem.slot >= 0 && shopItem.slot < 45) {
-                Item item = getItemFromString(shopItem.item);
-                ItemStack stack = new ItemStack(item);
-                List<Component> lore = new ArrayList<>();
-                if (shopItem.buyPrice > 0) {
-                    lore.add(Component.literal("§aBuy Price: §f" + sym + String.format("%.2f", shopItem.buyPrice)));
-                    lore.add(Component.literal("§7Left-Click: §eBuy 1 §8| §7Shift+Left: §eBuy 64"));
-                } else {
-                    lore.add(Component.literal("§cNot Buyable"));
-                }
-                if (shopItem.sellPrice > 0) {
-                    lore.add(Component.literal("§6Sell Price: §f" + sym + String.format("%.2f", shopItem.sellPrice)));
-                    lore.add(Component.literal("§7Right-Click: §eSell 1 §8| §7Shift+Right: §eSell All"));
-                } else {
-                    lore.add(Component.literal("§cNot Sellable"));
-                }
-                stack.set(DataComponents.LORE, new ItemLore(lore));
-                inv.setItem(shopItem.slot, stack);
+        for (int i = startIndex; i < endIndex; i++) {
+            ModConfig.ShopItemConfig shopItem = category.items.get(i);
+            int guiSlot = i - startIndex;
+            Item item = getItemFromString(shopItem.item);
+            ItemStack stack = new ItemStack(item);
+            List<Component> lore = new ArrayList<>();
+            if (shopItem.buyPrice > 0) {
+                lore.add(Component.literal("§7Buy: §c" + sym + formatMoney(shopItem.buyPrice)));
             }
+            if (shopItem.sellPrice > 0) {
+                lore.add(Component.literal("§7Sell: §a" + sym + formatMoney(shopItem.sellPrice)));
+            }
+            lore.add(Component.literal("§8Click to buy / sell"));
+            lore.add(Component.literal("§8(Left: Buy 1 | Shift+Left: 64 | Right: Sell)"));
+            stack.set(DataComponents.LORE, new ItemLore(lore));
+            inv.setItem(guiSlot, stack);
         }
 
-        ItemStack backBtn = new ItemStack(Items.ARROW);
-        backBtn.set(DataComponents.CUSTOM_NAME, Component.literal("§c§lBack to Categories"));
-        inv.setItem(49, backBtn);
+        if (safePage > 0) {
+            ItemStack prev = new ItemStack(Items.ARROW);
+            prev.set(DataComponents.CUSTOM_NAME, Component.literal("§e§lPrevious Page"));
+            inv.setItem(45, prev);
+        }
+        if (safePage < totalPages - 1) {
+            ItemStack next = new ItemStack(Items.ARROW);
+            next.set(DataComponents.CUSTOM_NAME, Component.literal("§e§lNext Page"));
+            inv.setItem(46, next);
+        }
 
+        ItemStack backBtn = new ItemStack(Items.CHEST);
+        backBtn.set(DataComponents.CUSTOM_NAME, Component.literal("§e§lBack to Categories"));
+        inv.setItem(49, backBtn);
+        inv.setItem(53, createCloseButton());
+
+        String cleanTitle = category.displayName.replaceAll("§.", "");
         player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
                 new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, inv, 6) {
                     @Override
                     public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
                         if (!(clicker instanceof ServerPlayer sp)) return;
+                        if (slotId == 53) {
+                            sp.closeContainer();
+                            return;
+                        }
                         if (slotId == 49) {
                             openMainShop(sp);
                             return;
                         }
+                        if (slotId == 45 && safePage > 0) {
+                            openCategoryShop(sp, category, safePage - 1);
+                            return;
+                        }
+                        if (slotId == 46 && safePage < totalPages - 1) {
+                            openCategoryShop(sp, category, safePage + 1);
+                            return;
+                        }
                         if (slotId >= 0 && slotId < 45) {
-                            for (ModConfig.ShopItemConfig shopItem : category.items) {
-                                if (shopItem.slot == slotId) {
-                                    handleTransaction(sp, shopItem, button, input == ContainerInput.QUICK_MOVE);
-                                    return;
-                                }
+                            int itemIndex = startIndex + slotId;
+                            if (itemIndex < category.items.size()) {
+                                handleTransaction(sp, category.items.get(itemIndex), button, input == ContainerInput.QUICK_MOVE);
                             }
                         }
                     }
@@ -139,7 +189,7 @@ public class ShopGui {
                     public ItemStack quickMoveStack(Player p, int slot) {
                         return ItemStack.EMPTY;
                     }
-                }, Component.literal(category.displayName)));
+                }, Component.literal("§2Shop — " + cleanTitle)));
     }
 
     private static void handleTransaction(ServerPlayer player, ModConfig.ShopItemConfig shopItem, int button, boolean isShift) {
@@ -157,58 +207,93 @@ public class ShopGui {
                 if (!player.getInventory().add(purchased)) {
                     dropAtPlayer(player, purchased);
                 }
-                player.sendSystemMessage(Component.literal("§aBought " + amount + "x " + itemName + " for " + sym + String.format("%.2f", totalCost)), true);
+                player.sendSystemMessage(Component.literal("§aBought " + amount + "x " + itemName + " for " + sym + formatMoney(totalCost)), true);
             } else {
-                player.sendSystemMessage(Component.literal("§cNot enough money! Need " + sym + String.format("%.2f", totalCost)), true);
+                player.sendSystemMessage(Component.literal("§cNot enough money! Need " + sym + formatMoney(totalCost)), true);
             }
         } else if (button == 1 && shopItem.sellPrice > 0) {
-            int maxToSell = isShift ? 2304 : 1;
-            int soldCount = removeItemsFromInventory(player.getInventory(), item, maxToSell);
-            if (soldCount > 0) {
-                double earned = soldCount * shopItem.sellPrice;
-                EconomyManager.addBalance(player.getUUID(), earned);
-                player.sendSystemMessage(Component.literal("§aSold " + soldCount + "x " + itemName + " for " + sym + String.format("%.2f", earned)), true);
-            } else {
-                player.sendSystemMessage(Component.literal("§cYou don't have any " + itemName + " to sell!"), true);
-            }
-        }
-    }
-
-    private static int removeItemsFromInventory(Inventory inv, Item target, int maxAmount) {
-        int remaining = maxAmount;
-        int removed = 0;
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack stack = inv.getItem(i);
-            if (!stack.isEmpty() && stack.is(target)) {
-                int take = Math.min(remaining, stack.getCount());
-                stack.shrink(take);
-                removed += take;
-                remaining -= take;
-                if (remaining <= 0) break;
-            }
-        }
-        return removed;
-    }
-
-    public static void openSellGui(ServerPlayer player) {
-        SimpleContainer sellInv = new SimpleContainer(36);
-        player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
-                new ChestMenu(MenuType.GENERIC_9x4, containerId, playerInventory, sellInv, 4) {
-                    @Override
-                    public void removed(Player closingPlayer) {
-                        super.removed(closingPlayer);
-                        if (closingPlayer instanceof ServerPlayer sp) {
-                            double totalEarned = 0.0;
-                            int totalItems = 0;
-                            for (int i = 0; i < sellInv.getContainerSize(); i++) {
-                                ItemStack stack = sellInv.getItem(i);
-                                if (!stack.isEmpty()) {
+int maxToSell = isShift ? 2304 : 1;
+int soldCount = removeItemsFromInventory(player.getInventory(), item, maxToSell);
+if (soldCount > 0) {
+double earned = soldCount * shopItem.sellPrice;
+EconomyManager.addBalance(player.getUUID(), earned);
+player.sendSystemMessage(Component.literal("§aSold " + soldCount + "x " + itemName + " for " + sym + formatMoney(earned)), true);
+} else {
+player.sendSystemMessage(Component.literal("§cYou don't have any " + itemName + " to sell!"), true);
+}
+}
+}
+private static int removeItemsFromInventory(Inventory inv, Item target, int maxAmount) {
+int remaining = maxAmount;
+int removed = 0;
+for (int i = 0; i < inv.getContainerSize(); i++) {
+ItemStack stack = inv.getItem(i);
+if (!stack.isEmpty() && stack.is(target)) {
+int take = Math.min(remaining, stack.getCount());
+stack.shrink(take);
+removed += take;
+remaining -= take;
+if (remaining <= 0) break;
+}
+}
+return removed;
+}
+private static double calculateSellContainerTotal(SimpleContainer sellInv) {
+double total = 0.0;
+for (int i = 0; i < 45; i++) {
+ItemStack stack = sellInv.getItem(i);
+if (!stack.isEmpty()) {
 double price = EconomyManager.getSellPrice(stack.getItem());
 if (price > 0) {
-totalEarned += price * stack.getCount();
-totalItems += stack.getCount();
-sellInv.setItem(i, ItemStack.EMPTY);
-} else {
+total += price * stack.getCount();
+}
+}
+}
+return total;
+}private static void updateSellButton(SimpleContainer sellInv) {
+for (int i = 45; i < 53; i++) {
+sellInv.setItem(i, createGrayGlass());
+}
+double total = calculateSellContainerTotal(sellInv);
+String sym = ModConfig.CONFIG.currencySymbol;
+ItemStack confirm = new ItemStack(getItemFromString("minecraft:lime_stained_glass_pane"));
+confirm.set(DataComponents.CUSTOM_NAME, Component.literal("§a§l✔ Sell"));
+confirm.set(DataComponents.LORE, new ItemLore(List.of(
+Component.literal("§7Sell everything above for §a" + sym + formatMoney(total)),
+Component.literal("§8The menu stays open — keep loading items in")
+)));
+sellInv.setItem(53, confirm);
+}
+public static void openSellGui(ServerPlayer player) {
+SimpleContainer sellInv = new SimpleContainer(54);
+updateSellButton(sellInv);
+player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
+new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, sellInv, 6) {
+@Override
+public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
+if (slotId >= 45 && slotId < 54) {
+if (slotId == 53 && clicker instanceof ServerPlayer sp) {
+sellItemsInGui(sp, sellInv);
+updateSellButton(sellInv);
+}
+return;
+}
+super.clicked(slotId, button, input, clicker);
+updateSellButton(sellInv);
+}
+@Override
+public ItemStack quickMoveStack(Player p, int slot) {
+ItemStack moved = super.quickMoveStack(p, slot);
+updateSellButton(sellInv);
+return moved;
+}@Override
+public void removed(Player closingPlayer) {
+super.removed(closingPlayer);
+if (closingPlayer instanceof ServerPlayer sp) {
+sellItemsInGui(sp, sellInv);
+for (int i = 0; i < 45; i++) {
+ItemStack stack = sellInv.getItem(i);
+if (!stack.isEmpty()) {
 if (!sp.getInventory().add(stack)) {
 dropAtPlayer(sp, stack);
 }
@@ -216,13 +301,27 @@ sellInv.setItem(i, ItemStack.EMPTY);
 }
 }
 }
+}
+}, Component.literal("§2§lSell Items")));
+}
+private static void sellItemsInGui(ServerPlayer sp, SimpleContainer sellInv) {
+double totalEarned = 0.0;
+int totalItems = 0;
+for (int i = 0; i < 45; i++) {
+ItemStack stack = sellInv.getItem(i);
+if (!stack.isEmpty()) {
+double price = EconomyManager.getSellPrice(stack.getItem());
+if (price > 0) {
+totalEarned += price * stack.getCount();
+totalItems += stack.getCount();
+sellInv.setItem(i, ItemStack.EMPTY);
+}
+}
+}
 if (totalEarned > 0) {
 EconomyManager.addBalance(sp.getUUID(), totalEarned);
 String sym = ModConfig.CONFIG.currencySymbol;
-sp.sendSystemMessage(Component.literal("§aSold " + totalItems + " items for §f" + sym + String.format("%.2f", totalEarned) + "§a!"), false);
+sp.sendSystemMessage(Component.literal("§aSold " + totalItems + " items for §f" + sym + formatMoney(totalEarned) + "§a!"), false);
 }
-}
-}
-}, Component.literal("§8§lPlace Items to Sell")));
 }
 }
