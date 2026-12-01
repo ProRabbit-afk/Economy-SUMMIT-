@@ -149,11 +149,11 @@ public class ShopGui {
             if (EconomyManager.removeBalance(player.getUUID(), totalCost)) {
                 ItemStack purchased = new ItemStack(item, amount);
                 if (!player.getInventory().add(purchased)) {
-                    player.drop(purchased, false);
+                    player.drop(purchased, false, false);
                 }
-                player.displayClientMessage(Component.literal("§aBought " + amount + "x " + itemName + " for " + sym + String.format("%.2f", totalCost)), true);
+                player.sendSystemMessage(Component.literal("§aBought " + amount + "x " + itemName + " for " + sym + String.format("%.2f", totalCost)), true);
             } else {
-                player.displayClientMessage(Component.literal("§cNot enough money! Need " + sym + String.format("%.2f", totalCost)), true);
+                player.sendSystemMessage(Component.literal("§cNot enough money! Need " + sym + String.format("%.2f", totalCost)), true);
             }
         } else if (button == 1 && shopItem.sellPrice > 0) {
             int maxToSell = isShift ? 2304 : 1;
@@ -161,9 +161,9 @@ public class ShopGui {
             if (soldCount > 0) {
                 double earned = soldCount * shopItem.sellPrice;
                 EconomyManager.addBalance(player.getUUID(), earned);
-                player.displayClientMessage(Component.literal("§aSold " + soldCount + "x " + itemName + " for " + sym + String.format("%.2f", earned)), true);
+                player.sendSystemMessage(Component.literal("§aSold " + soldCount + "x " + itemName + " for " + sym + String.format("%.2f", earned)), true);
             } else {
-                player.displayClientMessage(Component.literal("§cYou don't have any " + itemName + " to sell!"), true);
+                player.sendSystemMessage(Component.literal("§cYou don't have any " + itemName + " to sell!"), true);
             }
         }
     }
@@ -204,7 +204,7 @@ public class ShopGui {
                                         sellInv.setItem(i, ItemStack.EMPTY);
 } else {
 if (!sp.getInventory().add(stack)) {
-sp.drop(stack, false);
+sp.drop(stack, false, false);
 }
 sellInv.setItem(i, ItemStack.EMPTY);
 }
@@ -213,7 +213,7 @@ sellInv.setItem(i, ItemStack.EMPTY);
 if (totalEarned > 0) {
 EconomyManager.addBalance(sp.getUUID(), totalEarned);
 String sym = ModConfig.CONFIG.currencySymbol;
-sp.displayClientMessage(Component.literal("§aSold " + totalItems + " items for §f" + sym + String.format("%.2f", totalEarned) + "§a!"), false);
+sp.sendSystemMessage(Component.literal("§aSold " + totalItems + " items for §f" + sym + String.format("%.2f", totalEarned) + "§a!"), false);
 }
 }
 }
