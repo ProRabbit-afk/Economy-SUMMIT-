@@ -7,10 +7,11 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -32,9 +33,14 @@ public class ShopGui {
     }
 
     private static ItemStack createFiller() {
-        ItemStack pane = new ItemStack(Items.GRAY_STAINED_GLASS_PANE);
+        ItemStack pane = new ItemStack(getItemFromString("minecraft:gray_stained_glass_pane"));
         pane.set(DataComponents.CUSTOM_NAME, Component.literal(" "));
         return pane;
+    }
+
+    private static void dropAtPlayer(ServerPlayer player, ItemStack stack) {
+        ItemEntity entity = new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), stack);
+        player.level().addFreshEntity(entity);
     }
 
     public static void openMainShop(ServerPlayer player) {
@@ -59,7 +65,7 @@ public class ShopGui {
         player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
                 new ChestMenu(MenuType.GENERIC_9x3, containerId, playerInventory, inv, 3) {
                     @Override
-                    public void clicked(int slotId, int button, ClickType clickType, Player clicker) {
+                    public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
                         if (slotId >= 0 && slotId < 27 && clicker instanceof ServerPlayer sp) {
                             for (Map.Entry<String, ModConfig.CategoryConfig> entry : entries) {
                                 if (entry.getValue().slot == slotId) {
@@ -113,7 +119,7 @@ public class ShopGui {
         player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
                 new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, inv, 6) {
                     @Override
-                    public void clicked(int slotId, int button, ClickType clickType, Player clicker) {
+                    public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
                         if (!(clicker instanceof ServerPlayer sp)) return;
                         if (slotId == 49) {
                             openMainShop(sp);
@@ -122,7 +128,7 @@ public class ShopGui {
                         if (slotId >= 0 && slotId < 45) {
                             for (ModConfig.ShopItemConfig shopItem : category.items) {
                                 if (shopItem.slot == slotId) {
-                                    handleTransaction(sp, shopItem, button, clickType == ClickType.QUICK_MOVE);
+                                    handleTransaction(sp, shopItem, button, input == ContainerInput.QUICK_MOVE);
                                     return;
                                 }
                             }
@@ -149,7 +155,7 @@ public class ShopGui {
             if (EconomyManager.removeBalance(player.getUUID(), totalCost)) {
                 ItemStack purchased = new ItemStack(item, amount);
                 if (!player.getInventory().add(purchased)) {
-                    player.drop(purchased, false, false);
+                    dropAtPlayer(player, purchased);
                 }
                 player.sendSystemMessage(Component.literal("§aBought " + amount + "x " + itemName + " for " + sym + String.format("%.2f", totalCost)), true);
             } else {
@@ -197,14 +203,14 @@ public class ShopGui {
                             for (int i = 0; i < sellInv.getContainerSize(); i++) {
                                 ItemStack stack = sellInv.getItem(i);
                                 if (!stack.isEmpty()) {
-                                    double price = EconomyManager.getSellPrice(stack.getItem());
-                                    if (price > 0) {
-                                        totalEarned += price * stack.getCount();
-                                        totalItems += stack.getCount();
-                                        sellInv.setItem(i, ItemStack.EMPTY);
+double price = EconomyManager.getSellPrice(stack.getItem());
+if (price > 0) {
+totalEarned += price * stack.getCount();
+totalItems += stack.getCount();
+sellInv.setItem(i, ItemStack.EMPTY);
 } else {
 if (!sp.getInventory().add(stack)) {
-sp.drop(stack, false, false);
+dropAtPlayer(sp, stack);
 }
 sellInv.setItem(i, ItemStack.EMPTY);
 }
