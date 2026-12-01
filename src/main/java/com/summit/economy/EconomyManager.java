@@ -3,11 +3,11 @@ package com.summit.economy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
-import net.minecraft.item.Item;
-import net.minecraft.registry.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.WorldSavePath;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.File;
 import java.io.FileReader;
@@ -23,7 +23,7 @@ public class EconomyManager {
     private static File balanceFile;
 
     public static void init(MinecraftServer server) {
-        balanceFile = server.getSavePath(WorldSavePath.ROOT).resolve("economysummit_balances.json").toFile();
+        balanceFile = server.getWorldPath(LevelResource.ROOT).resolve("economysummit_balances.json").toFile();
         load();
     }
 
@@ -76,7 +76,7 @@ public class EconomyManager {
     }
 
     public static double getSellPrice(Item item) {
-        Identifier id = Registries.ITEM.getId(item);
+        Identifier id = BuiltInRegistries.ITEM.getKey(item);
         if (id == null) return 0.0;
         String idStr = id.toString();
 
