@@ -129,9 +129,13 @@ public class ShopGui {
             List<Component> lore = new ArrayList<>();
             if (shopItem.buyPrice > 0) {
                 lore.add(Component.literal("§7Buy: §c" + sym + formatMoney(shopItem.buyPrice)));
+            } else {
+                lore.add(Component.literal("§cBuying Disabled"));
             }
             if (shopItem.sellPrice > 0) {
                 lore.add(Component.literal("§7Sell: §a" + sym + formatMoney(shopItem.sellPrice)));
+            } else {
+                lore.add(Component.literal("§cSelling Disabled"));
             }
             lore.add(Component.literal("§8Click to buy / sell"));
             lore.add(Component.literal("§8(Left: Buy 1 | Shift+Left: 64 | Right: Sell)"));
@@ -199,7 +203,11 @@ public class ShopGui {
         ItemStack sample = new ItemStack(item);
         String itemName = sample.getHoverName().getString();
 
-        if (button == 0 && shopItem.buyPrice > 0) {
+        if (button == 0) {
+            if (shopItem.buyPrice <= 0) {
+                player.sendSystemMessage(Component.literal("§cBuying is disabled for " + itemName + "!"), true);
+                return;
+            }
             int amount = isShift ? Math.min(64, sample.getMaxStackSize()) : 1;
             double totalCost = shopItem.buyPrice * amount;
             if (EconomyManager.removeBalance(player.getUUID(), totalCost)) {
@@ -207,11 +215,15 @@ public class ShopGui {
                 if (!player.getInventory().add(purchased)) {
                     dropAtPlayer(player, purchased);
                 }
-                player.sendSystemMessage(Component.literal("§aBought " + amount + "x " + itemName + " for " + sym + formatMoney(totalCost)), true);
-            } else {
-                player.sendSystemMessage(Component.literal("§cNot enough money! Need " + sym + formatMoney(totalCost)), true);
-            }
-        } else if (button == 1 && shopItem.sellPrice > 0) {
+player.sendSystemMessage(Component.literal("§aBought " + amount + "x " + itemName + " for " + sym + formatMoney(totalCost)), true);
+} else {
+player.sendSystemMessage(Component.literal("§cNot enough money! Need " + sym + formatMoney(totalCost)), true);
+}
+} else if (button == 1) {
+if (shopItem.sellPrice <= 0) {
+player.sendSystemMessage(Component.literal("§cSelling is disabled for " + itemName + "!"), true);
+return;
+}
 int maxToSell = isShift ? 2304 : 1;
 int soldCount = removeItemsFromInventory(player.getInventory(), item, maxToSell);
 if (soldCount > 0) {
@@ -222,7 +234,10 @@ player.sendSystemMessage(Component.literal("§aSold " + soldCount + "x " + itemN
 player.sendSystemMessage(Component.literal("§cYou don't have any " + itemName + " to sell!"), true);
 }
 }
-    }private static int removeItemsFromInventory(Inventory inv, Item target, int maxAmount) {
+    }}
+}
+}
+private static int removeItemsFromInventory(Inventory inv, Item target, int maxAmount) {
 int remaining = maxAmount;
 int removed = 0;
 for (int i = 0; i < inv.getContainerSize(); i++) {
@@ -236,7 +251,8 @@ if (remaining <= 0) break;
 }
 }
 return removed;
-    }private static double calculateSellContainerTotal(SimpleContainer sellInv) {
+}
+private static double calculateSellContainerTotal(SimpleContainer sellInv) {
 double total = 0.0;
 for (int i = 0; i < 45; i++) {
 ItemStack stack = sellInv.getItem(i);
@@ -248,7 +264,7 @@ total += price * stack.getCount();
 }
 }
 return total;
-    }private static void updateSellButton(SimpleContainer sellInv) {
+}updateSellButton(SimpleContainer sellInv) {
 for (int i = 45; i < 53; i++) {
 sellInv.setItem(i, createGrayGlass());
 }
@@ -261,7 +277,7 @@ Component.literal("§7Sell everything above for §a" + sym + formatMoney(total))
 Component.literal("§8The menu stays open — keep loading items in")
 )));
 sellInv.setItem(53, confirm);
-    }public static void openSellGui(ServerPlayer player) {
+}public static void openSellGui(ServerPlayer player) {
 SimpleContainer sellInv = new SimpleContainer(54);
 updateSellButton(sellInv);
 player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
@@ -272,9 +288,9 @@ if (slotId >= 45 && slotId < 54) {
 if (slotId == 53 && clicker instanceof ServerPlayer sp) {
 sellItemsInGui(sp, sellInv);
 updateSellButton(sellInv);
-}return;
 }
-super.clicked(slotId, button, input, clicker);
+return;
+}super.clicked(slotId, button, input, clicker);
 updateSellButton(sellInv);
 }
 @Override
@@ -282,7 +298,8 @@ public ItemStack quickMoveStack(Player p, int slot) {
 ItemStack moved = super.quickMoveStack(p, slot);
 updateSellButton(sellInv);
 return moved;
-}@Override
+}
+@Override
 public void removed(Player closingPlayer) {
 super.removed(closingPlayer);
 if (closingPlayer instanceof ServerPlayer sp) {
@@ -299,7 +316,7 @@ sellInv.setItem(i, ItemStack.EMPTY);
 }
 }
 }, Component.literal("§2§lSell Items")));
-    }private static void sellItemsInGui(ServerPlayer sp, SimpleContainer sellInv) {
+}private static void sellItemsInGui(ServerPlayer sp, SimpleContainer sellInv) {
 double totalEarned = 0.0;
 int totalItems = 0;
 for (int i = 0; i < 45; i++) {
