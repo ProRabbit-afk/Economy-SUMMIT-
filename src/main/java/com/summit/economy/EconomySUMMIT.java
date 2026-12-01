@@ -40,7 +40,6 @@ public class EconomySUMMIT implements ModInitializer {
 
     private void registerCommands() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-            // /shop
             dispatcher.register(Commands.literal("shop")
                     .executes(ctx -> {
                         ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -48,7 +47,6 @@ public class EconomySUMMIT implements ModInitializer {
                         return 1;
                     }));
 
-            // /sell
             dispatcher.register(Commands.literal("sell")
                     .executes(ctx -> {
                         ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -56,7 +54,6 @@ public class EconomySUMMIT implements ModInitializer {
                         return 1;
                     }));
 
-            // /sellhand
             dispatcher.register(Commands.literal("sellhand")
                     .executes(ctx -> {
                         ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -79,7 +76,6 @@ public class EconomySUMMIT implements ModInitializer {
                         return 1;
                     }));
 
-            // /ah and /ah sell <price>
             dispatcher.register(Commands.literal("ah")
                     .executes(ctx -> {
                         ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -115,7 +111,6 @@ public class EconomySUMMIT implements ModInitializer {
                                         return 1;
                                     }))));
 
-            // /orders
             dispatcher.register(Commands.literal("orders")
                     .executes(ctx -> {
                         ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -123,7 +118,6 @@ public class EconomySUMMIT implements ModInitializer {
                         return 1;
                     }));
 
-            // /order <item> <amount> <priceEach>
             dispatcher.register(Commands.literal("order")
                     .then(Commands.argument("item", ItemArgument.item(registryAccess))
                             .then(Commands.argument("amount", IntegerArgumentType.integer(1, 2304))
@@ -153,8 +147,6 @@ public class EconomySUMMIT implements ModInitializer {
                                                 player.sendSystemMessage(Component.literal("§bCreated buy order for §f" + amount + "x " + itemName + " §bat §f" + sym + String.format("%.2f", priceEach) + " §beach!"), false);
                                                 return 1;
                                             })))));
-
-            // /bal and /balance
             dispatcher.register(Commands.literal("bal")
                     .executes(this::showSelfBalance)
                     .then(Commands.argument("player", EntityArgument.player())
@@ -165,104 +157,114 @@ public class EconomySUMMIT implements ModInitializer {
                     .then(Commands.argument("player", EntityArgument.player())
                             .executes(this::showOtherBalance)));
 
-            // /pay <player> <amount>
             dispatcher.register(Commands.literal("pay")
                     .then(Commands.argument("target", EntityArgument.player())
                             .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.01))
                                     .executes(ctx -> {
                                         ServerPlayer sender = ctx.getSource().getPlayerOrException();
-ServerPlayer target = EntityArgument.getPlayer(ctx, "target");
-double amount = DoubleArgumentType.getDouble(ctx, "amount");
-if (sender.getUUID().equals(target.getUUID())) {
-sender.sendSystemMessage(Component.literal("§cYou cannot pay yourself!"), false);
-return 0;
-}
-if (EconomyManager.removeBalance(sender.getUUID(), amount)) {
-EconomyManager.addBalance(target.getUuid(), amount);
-String sym = ModConfig.CONFIG.currencySymbol;
-sender.sendSystemMessage(Component.literal("§aSent §f" + sym + String.format("%.2f", amount) + " §ato §e" + target.getName().getString()), false);
-target.sendSystemMessage(Component.literal("§aReceived §f" + sym + String.format("%.2f", amount) + " §afrom §e" + sender.getName().getString()), false);
-return 1;
-} else {
-sender.sendSystemMessage(Component.literal("§cInsufficient balance!"), false);
-return 0;
-}
-}))));// /eco <give|take|set|reload>
-dispatcher.register(Commands.literal("eco")
-.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-.then(Commands.literal("reload")
-.executes(ctx -> {
-ModConfig.load();
-ctx.getSource().sendSuccess(() -> Component.literal("§aEconomy(SUMMIT) config reloaded!"), true);
-return 1;
-}))
-.then(Commands.literal("give")
-.then(Commands.argument("player", EntityArgument.player())
-.then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.01))
-.executes(ctx -> {
-ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
-double amount = DoubleArgumentType.getDouble(ctx, "amount");
-EconomyManager.addBalance(target.getUuid(), amount);
-String sym = ModConfig.CONFIG.currencySymbol;
-ctx.getSource().sendSuccess(() -> Component.literal("§aGave " + sym + String.format("%.2f", amount) + " to " + target.getName().getString()), true);
-return 1;
-})))).then(Commands.literal("take")
-.then(Commands.argument("player", EntityArgument.player())
-.then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.01))
-.executes(ctx -> {
-ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
-double amount = DoubleArgumentType.getDouble(ctx, "amount");
-EconomyManager.removeBalance(target.getUuid(), amount);
-String sym = ModConfig.CONFIG.currencySymbol;
-ctx.getSource().sendSuccess(() -> Component.literal("§aTook " + sym + String.format("%.2f", amount) + " from " + target.getName().getString()), true);
-return 1;
-})))).then(Commands.literal("set")
-.then(Commands.argument("player", EntityArgument.player())
-.then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.0))
-.executes(ctx -> {
-ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
-double amount = DoubleArgumentType.getDouble(ctx, "amount");
-EconomyManager.setBalance(target.getUuid(), amount);
-String sym = ModConfig.CONFIG.currencySymbol;
-ctx.getSource().sendSuccess(() -> Component.literal("§aSet " + target.getName().getString() + "'s balance to " + sym + String.format("%.2f", amount)), true);
-return 1;
-})))));
-});
-    }private int showSelfBalance(CommandContext ctx) {
-try {
-ServerPlayer player = ctx.getSource().getPlayerOrException();
-double bal = EconomyManager.getBalance(player.getUUID());
-String sym = ModConfig.CONFIG.currencySymbol;
-player.sendSystemMessage(Component.literal("§aBalance: §f" + sym + String.format("%.2f", bal)), false);
-return 1;
-} catch (Exception e) {
-return 0;
-}
-    }private int showOtherBalance(CommandContext ctx) {
-try {
-ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
-double bal = EconomyManager.getBalance(target.getUUID());
-String sym = ModConfig.CONFIG.currencySymbol;
-ctx.getSource().sendSuccess(() -> Component.literal("§e" + target.getName().getString() + "'s Balance: §f" + sym + String.format("%.2f", bal)), false);
-return 1;
-} catch (Exception e) {
-return 0;
-}
-    }}
-}
-private void registerKillSteal() {
-ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
-if (entity instanceof ServerPlayer victim && damageSource.getEntity() instanceof ServerPlayer killer) {
-if (victim.getUUID().equals(killer.getUUID())) return;
-double victimBal = EconomyManager.getBalance(victim.getUUID());
-if (victimBal >= ModConfig.CONFIG.minBalanceToSteal && ModConfig.CONFIG.killStealPercentage > 0) {
-double stolen = victimBal * (ModConfig.CONFIG.killStealPercentage / 100.0);
-EconomyManager.removeBalance(victim.getUUID(), stolen);
-EconomyManager.addBalance(killer.getUUID(), stolen);String sym = ModConfig.CONFIG.currencySymbol;
-killer.sendSystemMessage(Component.literal("§a§lKILL STEAL! §aYou killed §e" + victim.getName().getString() + " §aand stole §f" + sym + String.format("%.2f", stolen) + "§a!"), false);
-victim.sendSystemMessage(Component.literal("§c§lDEATH PENALTY! §cYou were killed by §e" + killer.getName().getString() + " §cand lost §f" + sym + String.format("%.2f", stolen) + "§c!"), false);
-}
-}
-});
-}
+                                        ServerPlayer target = EntityArgument.getPlayer(ctx, "target");
+                                        double amount = DoubleArgumentType.getDouble(ctx, "amount");
+
+                                        if (sender.getUUID().equals(target.getUUID())) {
+                                            sender.sendSystemMessage(Component.literal("§cYou cannot pay yourself!"), false);
+                                            return 0;
+                                        }
+                                        if (EconomyManager.removeBalance(sender.getUUID(), amount)) {
+                                            EconomyManager.addBalance(target.getUuid(), amount);
+                                            String sym = ModConfig.CONFIG.currencySymbol;
+                                            sender.sendSystemMessage(Component.literal("§aSent §f" + sym + String.format("%.2f", amount) + " §ato §e" + target.getName().getString()), false);
+                                            target.sendSystemMessage(Component.literal("§aReceived §f" + sym + String.format("%.2f", amount) + " §afrom §e" + sender.getName().getString()), false);
+                                            return 1;
+                                        } else {
+                                            sender.sendSystemMessage(Component.literal("§cInsufficient balance!"), false);
+                                            return 0;
+                                        }
+                                    }))));
+
+            dispatcher.register(Commands.literal("eco")
+                    .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                    .then(Commands.literal("reload")
+                            .executes(ctx -> {
+                                ModConfig.load();
+                                ctx.getSource().sendSuccess(() -> Component.literal("§aEconomy(SUMMIT) config reloaded!"), true);
+                                return 1;
+                            }))
+                    .then(Commands.literal("give")
+                            .then(Commands.argument("player", EntityArgument.player())
+                                    .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.01))
+                                            .executes(ctx -> {
+                                                ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+                                                double amount = DoubleArgumentType.getDouble(ctx, "amount");
+                                                EconomyManager.addBalance(target.getUuid(), amount);
+                                                String sym = ModConfig.CONFIG.currencySymbol;
+                                                ctx.getSource().sendSuccess(() -> Component.literal("§aGave " + sym + String.format("%.2f", amount) + " to " + target.getName().getString()), true);
+                                                return 1;
+                                            }))))
+                    .then(Commands.literal("take")
+                            .then(Commands.argument("player", EntityArgument.player())
+                                    .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.01))
+                                            .executes(ctx -> {
+                                                ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+                                                double amount = DoubleArgumentType.getDouble(ctx, "amount");
+                                                EconomyManager.removeBalance(target.getUuid(), amount);
+                                                String sym = ModConfig.CONFIG.currencySymbol;
+                                                ctx.getSource().sendSuccess(() -> Component.literal("§aTook " + sym + String.format("%.2f", amount) + " from " + target.getName().getString()), true);
+                                                return 1;
+                                            }))))
+                    .then(Commands.literal("set")
+                            .then(Commands.argument("player", EntityArgument.player())
+                                    .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.0))
+                                            .executes(ctx -> {
+                                                ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+                                                double amount = DoubleArgumentType.getDouble(ctx, "amount");
+                                                EconomyManager.setBalance(target.getUuid(), amount);
+                                                String sym = ModConfig.CONFIG.currencySymbol;
+                                                ctx.getSource().sendSuccess(() -> Component.literal("§aSet " + target.getName().getString() + "'s balance to " + sym + String.format("%.2f", amount)), true);
+                                                return 1;
+                                            })))));
+        });
+    }
+
+    private int showSelfBalance(CommandContext<CommandSourceStack> ctx) {
+        try {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            double bal = EconomyManager.getBalance(player.getUUID());
+            String sym = ModConfig.CONFIG.currencySymbol;
+            player.sendSystemMessage(Component.literal("§aBalance: §f" + sym + String.format("%.2f", bal)), false);
+            return 1;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private int showOtherBalance(CommandContext<CommandSourceStack> ctx) {
+        try {
+            ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+            double bal = EconomyManager.getBalance(target.getUUID());
+            String sym = ModConfig.CONFIG.currencySymbol;
+            ctx.getSource().sendSuccess(() -> Component.literal("§e" + target.getName().getString() + "'s Balance: §f" + sym + String.format("%.2f", bal)), false);
+            return 1;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void registerKillSteal() {
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
+            if (entity instanceof ServerPlayer victim && damageSource.getEntity() instanceof ServerPlayer killer) {
+                if (victim.getUUID().equals(killer.getUUID())) return;
+
+                double victimBal = EconomyManager.getBalance(victim.getUUID());
+                if (victimBal >= ModConfig.CONFIG.minBalanceToSteal && ModConfig.CONFIG.killStealPercentage > 0) {
+                    double stolen = victimBal * (ModConfig.CONFIG.killStealPercentage / 100.0);
+                    EconomyManager.removeBalance(victim.getUUID(), stolen);
+                    EconomyManager.addBalance(killer.getUUID(), stolen);
+
+                    String sym = ModConfig.CONFIG.currencySymbol;
+                    killer.sendSystemMessage(Component.literal("§a§lKILL STEAL! §aYou killed §e" + victim.getName().getString() + " §aand stole §f" + sym + String.format("%.2f", stolen) + "§a!"), false);
+                    victim.sendSystemMessage(Component.literal("§c§lDEATH PENALTY! §cYou were killed by §e" + killer.getName().getString() + " §cand lost §f" + sym + String.format("%.2f", stolen) + "§c!"), false);
+                }
+            }
+        });
+    }
 }
