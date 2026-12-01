@@ -51,8 +51,6 @@ public class MarketGui {
         return String.format("%.2f", val);
     }
 
-    // ==================== AUCTION HOUSE (/ah) ====================
-
     public static void openAuctionHouse(ServerPlayer player, int page) {
         SimpleContainer inv = new SimpleContainer(54);
         for (int i = 45; i < 54; i++) {
@@ -184,9 +182,6 @@ public class MarketGui {
         }
         openAuctionHouse(player, page);
     }
-
-    // ==================== PLAYER BUY ORDERS (/orders) ====================
-
     public static void openOrdersGui(ServerPlayer player, int page) {
         SimpleContainer inv = new SimpleContainer(54);
         for (int i = 45; i < 54; i++) {
@@ -213,155 +208,170 @@ public class MarketGui {
 
             if (order.buyerUuid.equals(player.getUUID())) {
                 lore.add(Component.literal("§bUnclaimed items: §f" + order.getUnclaimedItems()));
-lore.add(Component.literal("§aLeft-Click: Claim delivered items"));
-lore.add(Component.literal("§cRight-Click: Cancel & refund remaining"));
-} else if (order.getRemainingNeeded() > 0) {
-lore.add(Component.literal("§aLeft-Click: Deliver 1 §8| §aShift+Left: Deliver 64"));
-} else {
-lore.add(Component.literal("§7Order completed (awaiting buyer claim)"));
-}
-icon.set(DataComponents.LORE, new ItemLore(lore));
-inv.setItem(i - start, icon);
-}
-if (safePage > 0) {
-ItemStack prev = new ItemStack(Items.ARROW);
-prev.set(DataComponents.CUSTOM_NAME, Component.literal("§e§lPrevious Page"));
-inv.setItem(45, prev);
-}
-if (safePage < totalPages - 1) {
-ItemStack next = new ItemStack(Items.ARROW);
-next.set(DataComponents.CUSTOM_NAME, Component.literal("§e§lNext Page"));
-inv.setItem(46, next);
-}ItemStack info = new ItemStack(Items.WRITABLE_BOOK);
-info.set(DataComponents.CUSTOM_NAME, Component.literal("§b§lHow to Create an Order"));
-info.set(DataComponents.LORE, new ItemLore(List.of(
-Component.literal("§7Run command:"),
-Component.literal("§e/order   "),
-Component.literal("§8Example: /order minecraft:diamond 64 200")
-)));
-inv.setItem(49, info);
-inv.setItem(53, createCloseButton());
-player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
-new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, inv, 6) {
-@Override
-public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
-if (!(clicker instanceof ServerPlayer sp)) return;
-if (slotId == 53) {
-sp.closeContainer();
-return;
-}@Override
-public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
-if (!(clicker instanceof ServerPlayer sp)) return;
-if (slotId == 53) {
-sp.closeContainer();
-return;
-}
-if (slotId == 45 && safePage > 0) {
-openOrdersGui(sp, safePage - 1);
-return;
-}
-if (slotId == 46 && safePage < totalPages - 1) {
-openOrdersGui(sp, safePage + 1);
-return;
-}
-if (slotId >= 0 && slotId < 45) {
-int idx = start + slotId;
-if (idx < orders.size()) {
-handleOrderClick(sp, orders.get(idx), button, input == ContainerInput.QUICK_MOVE, safePage);
-}
-}
-}
-@Override
-public ItemStack quickMoveStack(Player p, int slot) {
-return ItemStack.EMPTY;
-}
-}, Component.literal("§b§lBuy Orders §8(Page " + (safePage + 1) + "/" + totalPages + ")")));
-    }private static void handleOrderClick(ServerPlayer player, AuctionManager.BuyOrder target, int button, boolean isShift, int page) {
-AuctionManager.BuyOrder live = AuctionManager.DATA.orders.stream()
-.filter(o -> o.id.equals(target.id))
-.findFirst()
-.orElse(null);
-if (live == null) {
-player.sendSystemMessage(Component.literal("§cThat order no longer exists!"), true);
-openOrdersGui(player, page);
-return;
-}
-Item item = AuctionManager.getItem(live.itemId);
-String sym = ModConfig.CONFIG.currencySymbol;
-if (live.buyerUuid.equals(player.getUUID())) {
-if (button == 0) {
-int unclaimed = live.getUnclaimedItems();
-if (unclaimed <= 0) {
-player.sendSystemMessage(Component.literal("§cNo delivered items to claim yet!"), true);
-return;
-}live.amountClaimed += unclaimed;
-int remainingToGive = unclaimed;
-int maxStack = new ItemStack(item).getMaxStackSize();
-while (remainingToGive > 0) {
-int batch = Math.min(maxStack, remainingToGive);
-giveOrDrop(player, new ItemStack(item, batch));
-remainingToGive -= batch;
-}
-if (live.amountClaimed >= live.amountNeeded) {
-AuctionManager.DATA.orders.remove(live);
-}
-AuctionManager.save();
-player.sendSystemMessage(Component.literal("§aClaimed §f" + unclaimed + "x §aitems from your order!"), false);
-} else if (button == 1) {
-int unclaimed = live.getUnclaimedItems();
-if (unclaimed > 0) {
-int remainingToGive = unclaimed;
-int maxStack = new ItemStack(item).getMaxStackSize();
-while (remainingToGive > 0) {
-int batch = Math.min(maxStack, remainingToGive);
-giveOrDrop(player, new ItemStack(item, batch));
-remainingToGive -= batch;
-}
-}int unfilled = live.getRemainingNeeded();
-double refund = unfilled * live.pricePerItem;
-AuctionManager.DATA.orders.remove(live);
-AuctionManager.save();
-if (refund > 0) {
-EconomyManager.addBalance(player.getUUID(), refund);
-}
-player.sendSystemMessage(Component.literal("§eCancelled order and refunded §f" + sym + formatMoney(refund)), false);
-}
-openOrdersGui(player, page);
-return;
-}
-int needed = live.getRemainingNeeded();
-if (needed <= 0) {
-player.sendSystemMessage(Component.literal("§cThis order is already completely filled!"), true);
-return;
-}
-int maxDeliver = Math.min(needed, isShift ? 64 : 1);
-int delivered = removeItems(player.getInventory(), item, maxDeliver);
-if (delivered <= 0) {
-player.sendSystemMessage(Component.literal("§cYou don't have that item in your inventory!"), true);
-return;
-}live.amountFilled += delivered;
-AuctionManager.save();
-double earned = delivered * live.pricePerItem;
-EconomyManager.addBalance(player.getUUID(), earned);
-player.sendSystemMessage(Component.literal("§aDelivered §f" + delivered + "x §aand earned §f" + sym + formatMoney(earned)), true);
-ServerPlayer buyer = player.level().getServer().getPlayerList().getPlayer(live.buyerUuid);
-if (buyer != null) {
-buyer.sendSystemMessage(Component.literal("§b§lORDER FILLED! §e" + player.getName().getString() + " §bdelivered §f" + delivered + "x §bto your order! Claim in §e/orders"), false);
-}
-openOrdersGui(player, page);
-}
-private static int removeItems(Inventory inv, Item target, int maxAmount) {
-int remaining = maxAmount;
-int removed = 0;
-for (int i = 0; i < inv.getContainerSize(); i++) {
-ItemStack stack = inv.getItem(i);
-if (!stack.isEmpty() && stack.is(target)) {
-int take = Math.min(remaining, stack.getCount());
-stack.shrink(take);
-removed += take;
-remaining -= take;
-if (remaining <= 0) break;
-}
-}return removed;
-}
+                lore.add(Component.literal("§aLeft-Click: Claim delivered items"));
+                lore.add(Component.literal("§cRight-Click: Cancel & refund remaining"));
+            } else if (order.getRemainingNeeded() > 0) {
+                lore.add(Component.literal("§aLeft-Click: Deliver 1 §8| §aShift+Left: Deliver 64"));
+            } else {
+                lore.add(Component.literal("§7Order completed (awaiting buyer claim)"));
+            }
+
+            icon.set(DataComponents.LORE, new ItemLore(lore));
+            inv.setItem(i - start, icon);
+        }
+
+        if (safePage > 0) {
+            ItemStack prev = new ItemStack(Items.ARROW);
+            prev.set(DataComponents.CUSTOM_NAME, Component.literal("§e§lPrevious Page"));
+            inv.setItem(45, prev);
+        }
+        if (safePage < totalPages - 1) {
+            ItemStack next = new ItemStack(Items.ARROW);
+            next.set(DataComponents.CUSTOM_NAME, Component.literal("§e§lNext Page"));
+            inv.setItem(46, next);
+        }
+
+        ItemStack info = new ItemStack(Items.WRITABLE_BOOK);
+        info.set(DataComponents.CUSTOM_NAME, Component.literal("§b§lHow to Create an Order"));
+        info.set(DataComponents.LORE, new ItemLore(List.of(
+                Component.literal("§7Run command:"),
+                Component.literal("§e/order <item> <amount> <priceEach>"),
+                Component.literal("§8Example: /order minecraft:diamond 64 200")
+        )));
+        inv.setItem(49, info);
+        inv.setItem(53, createCloseButton());
+
+        player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
+                new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, inv, 6) {
+                    @Override
+                    public void clicked(int slotId, int button, ContainerInput input, Player clicker) {
+                        if (!(clicker instanceof ServerPlayer sp)) return;
+                        if (slotId == 53) {
+                            sp.closeContainer();
+                            return;
+                        }
+                        if (slotId == 45 && safePage > 0) {
+                            openOrdersGui(sp, safePage - 1);
+                            return;
+                        }
+                        if (slotId == 46 && safePage < totalPages - 1) {
+                            openOrdersGui(sp, safePage + 1);
+                            return;
+                        }
+                        if (slotId >= 0 && slotId < 45) {
+                            int idx = start + slotId;
+                            if (idx < orders.size()) {
+                                handleOrderClick(sp, orders.get(idx), button, input == ContainerInput.QUICK_MOVE, safePage);
+                            }
+                        }
+                    }
+
+                    @Override
+                    public ItemStack quickMoveStack(Player p, int slot) {
+                        return ItemStack.EMPTY;
+                    }
+                }, Component.literal("§b§lBuy Orders §8(Page " + (safePage + 1) + "/" + totalPages + ")")));
+    }
+
+    private static void handleOrderClick(ServerPlayer player, AuctionManager.BuyOrder target, int button, boolean isShift, int page) {
+        AuctionManager.BuyOrder live = AuctionManager.DATA.orders.stream()
+                .filter(o -> o.id.equals(target.id))
+                .findFirst()
+                .orElse(null);
+
+        if (live == null) {
+            player.sendSystemMessage(Component.literal("§cThat order no longer exists!"), true);
+            openOrdersGui(player, page);
+            return;
+        }
+
+        Item item = AuctionManager.getItem(live.itemId);
+        String sym = ModConfig.CONFIG.currencySymbol;
+
+        if (live.buyerUuid.equals(player.getUUID())) {
+            if (button == 0) {
+                int unclaimed = live.getUnclaimedItems();
+                if (unclaimed <= 0) {
+                    player.sendSystemMessage(Component.literal("§cNo delivered items to claim yet!"), true);
+                    return;
+                }
+                live.amountClaimed += unclaimed;
+                int remainingToGive = unclaimed;
+                int maxStack = new ItemStack(item).getMaxStackSize();
+                while (remainingToGive > 0) {
+                    int batch = Math.min(maxStack, remainingToGive);
+                    giveOrDrop(player, new ItemStack(item, batch));
+                    remainingToGive -= batch;
+                }
+                if (live.amountClaimed >= live.amountNeeded) {
+                    AuctionManager.DATA.orders.remove(live);
+                }
+                AuctionManager.save();
+                player.sendSystemMessage(Component.literal("§aClaimed §f" + unclaimed + "x §aitems from your order!"), false);
+            } else if (button == 1) {
+                int unclaimed = live.getUnclaimedItems();
+                if (unclaimed > 0) {
+                    int remainingToGive = unclaimed;
+                    int maxStack = new ItemStack(item).getMaxStackSize();
+                    while (remainingToGive > 0) {
+                        int batch = Math.min(maxStack, remainingToGive);
+                        giveOrDrop(player, new ItemStack(item, batch));
+                        remainingToGive -= batch;
+                    }
+                }
+                int unfilled = live.getRemainingNeeded();
+                double refund = unfilled * live.pricePerItem;
+                AuctionManager.DATA.orders.remove(live);
+                AuctionManager.save();
+                if (refund > 0) {
+                    EconomyManager.addBalance(player.getUUID(), refund);
+                }
+                player.sendSystemMessage(Component.literal("§eCancelled order and refunded §f" + sym + formatMoney(refund)), false);
+            }
+            openOrdersGui(player, page);
+            return;
+        }
+
+        int needed = live.getRemainingNeeded();
+        if (needed <= 0) {
+            player.sendSystemMessage(Component.literal("§cThis order is already completely filled!"), true);
+            return;
+        }
+
+        int maxDeliver = Math.min(needed, isShift ? 64 : 1);
+        int delivered = removeItems(player.getInventory(), item, maxDeliver);
+        if (delivered <= 0) {
+            player.sendSystemMessage(Component.literal("§cYou don't have that item in your inventory!"), true);
+            return;
+        }
+
+        live.amountFilled += delivered;
+        AuctionManager.save();
+
+        double earned = delivered * live.pricePerItem;
+        EconomyManager.addBalance(player.getUUID(), earned);
+        player.sendSystemMessage(Component.literal("§aDelivered §f" + delivered + "x §aand earned §f" + sym + formatMoney(earned)), true);
+
+        ServerPlayer buyer = player.level().getServer().getPlayerList().getPlayer(live.buyerUuid);
+        if (buyer != null) {
+            buyer.sendSystemMessage(Component.literal("§b§lORDER FILLED! §e" + player.getName().getString() + " §bdelivered §f" + delivered + "x §bto your order! Claim in §e/orders"), false);
+        }
+        openOrdersGui(player, page);
+    }
+
+    private static int removeItems(Inventory inv, Item target, int maxAmount) {
+        int remaining = maxAmount;
+        int removed = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack stack = inv.getItem(i);
+            if (!stack.isEmpty() && stack.is(target)) {
+                int take = Math.min(remaining, stack.getCount());
+                stack.shrink(take);
+                removed += take;
+                remaining -= take;
+                if (remaining <= 0) break;
+            }
+        }
+        return removed;
+    }
 }
