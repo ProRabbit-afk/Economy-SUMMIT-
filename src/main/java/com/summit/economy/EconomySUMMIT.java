@@ -125,7 +125,7 @@ public class EconomySUMMIT implements ModInitializer {
                                             .executes(ctx -> {
                                                 ServerPlayer player = ctx.getSource().getPlayerOrException();
                                                 ItemInput itemInput = ItemArgument.getItem(ctx, "item");
-                                                Item item = itemInput.getItem();
+                                                Item item = itemInput.item().value();
                                                 int amount = IntegerArgumentType.getInteger(ctx, "amount");
                                                 double priceEach = DoubleArgumentType.getDouble(ctx, "priceEach");
                                                 double totalCost = amount * priceEach;
@@ -170,7 +170,7 @@ public class EconomySUMMIT implements ModInitializer {
                                             return 0;
                                         }
                                         if (EconomyManager.removeBalance(sender.getUUID(), amount)) {
-                                            EconomyManager.addBalance(target.getUuid(), amount);
+                                            EconomyManager.addBalance(target.getUUID(), amount);
                                             String sym = ModConfig.CONFIG.currencySymbol;
                                             sender.sendSystemMessage(Component.literal("§aSent §f" + sym + String.format("%.2f", amount) + " §ato §e" + target.getName().getString()), false);
                                             target.sendSystemMessage(Component.literal("§aReceived §f" + sym + String.format("%.2f", amount) + " §afrom §e" + sender.getName().getString()), false);
@@ -195,7 +195,7 @@ public class EconomySUMMIT implements ModInitializer {
                                             .executes(ctx -> {
                                                 ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
                                                 double amount = DoubleArgumentType.getDouble(ctx, "amount");
-                                                EconomyManager.addBalance(target.getUuid(), amount);
+                                                EconomyManager.addBalance(target.getUUID(), amount);
                                                 String sym = ModConfig.CONFIG.currencySymbol;
                                                 ctx.getSource().sendSuccess(() -> Component.literal("§aGave " + sym + String.format("%.2f", amount) + " to " + target.getName().getString()), true);
                                                 return 1;
@@ -206,7 +206,7 @@ public class EconomySUMMIT implements ModInitializer {
                                             .executes(ctx -> {
                                                 ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
                                                 double amount = DoubleArgumentType.getDouble(ctx, "amount");
-                                                EconomyManager.removeBalance(target.getUuid(), amount);
+                                                EconomyManager.removeBalance(target.getUUID(), amount);
                                                 String sym = ModConfig.CONFIG.currencySymbol;
                                                 ctx.getSource().sendSuccess(() -> Component.literal("§aTook " + sym + String.format("%.2f", amount) + " from " + target.getName().getString()), true);
                                                 return 1;
@@ -217,7 +217,7 @@ public class EconomySUMMIT implements ModInitializer {
                                             .executes(ctx -> {
                                                 ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
                                                 double amount = DoubleArgumentType.getDouble(ctx, "amount");
-                                                EconomyManager.setBalance(target.getUuid(), amount);
+                                                EconomyManager.setBalance(target.getUUID(), amount);
                                                 String sym = ModConfig.CONFIG.currencySymbol;
                                                 ctx.getSource().sendSuccess(() -> Component.literal("§aSet " + target.getName().getString() + "'s balance to " + sym + String.format("%.2f", amount)), true);
                                                 return 1;
