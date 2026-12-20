@@ -3,10 +3,12 @@ package com.summit.economy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.File;
@@ -21,8 +23,10 @@ public class EconomyManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static Map<UUID, Double> balances = new HashMap<>();
     private static File balanceFile;
+    private static HolderLookup.Provider registryAccess;
 
     public static void init(MinecraftServer server) {
+        registryAccess = server.registryAccess();
         balanceFile = server.getWorldPath(LevelResource.ROOT).resolve("economysummit_balances.json").toFile();
         load();
     }
@@ -75,18 +79,38 @@ public class EconomyManager {
         return true;
     }
 
-    public static double getSellPrice(Item item) {
-        Identifier id = BuiltInRegistries.ITEM.getKey(item);
+    public static double getSellPrice(ItemStack stack, HolderLookup.Provider registries) {
+        if (stack.isEmpty()) return 0.0;
+        HolderLookup.Provider reg = registries != null ? registries : registryAccess;
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id == null) return 0.0;
         String idStr = id.toString();
 
+        // Pass 1: Match items with components (enchanted books, spawners, etc.) exactly
         for (ModConfig.CategoryConfig category : ModConfig.CONFIG.shopCategories.values()) {
             for (ModConfig.ShopItemConfig shopItem : category.items) {
-                if (shopItem.item.equals(idStr) && shopItem.sellPrice > 0) {
-                    return shopItem.sellPrice;
+                if (shopItem.components != null && shopItem.sellPrice > 0 && shopItem.item.equals(idStr)) {
+                    ItemStack expected = ShopGui.createShopStack(shopItem, 1, reg);
+                    if (ItemStack.isSameItemSameComponents(stack, expected)) {
+                        return shopItem.sellPrice / shopItem.getSafeQuantity();
+                    }
                 }
             }
         }
+
+        // Pass 2: Fall back to plain item ID entries (no components)
+        for (ModConfig.CategoryConfig category : ModConfig.CONFIG.shopCategories.values()) {
+            for (ModConfig.ShopItemConfig shopItem : category.items) {
+                if (shopItem.components == null && shopItem.sellPrice > 0 && shopItem.item.equals(idStr)) {
+                    return shopItem.sellPrice / shopItem.getSafeQuantity();
+                }
+            }
+        }
+
         return 0.0;
+    }
+
+    public static double getSellPrice(Item item) {
+        return getSellPrice(new ItemStack(item), registryAccess);
     }
 }

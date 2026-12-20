@@ -62,7 +62,7 @@ public class EconomySUMMIT implements ModInitializer {
                             player.sendSystemMessage(Component.literal("§cHold an item in your main hand to sell!"), false);
                             return 0;
                         }
-                        double price = EconomyManager.getSellPrice(hand.getItem());
+                        double price = EconomyManager.getSellPrice(hand, player.level().registryAccess());
                         if (price <= 0) {
                             player.sendSystemMessage(Component.literal("§cThis item cannot be sold in the shop!"), false);
                             return 0;
@@ -147,6 +147,7 @@ public class EconomySUMMIT implements ModInitializer {
                                                 player.sendSystemMessage(Component.literal("§bCreated buy order for §f" + amount + "x " + itemName + " §bat §f" + sym + String.format("%.2f", priceEach) + " §beach!"), false);
                                                 return 1;
                                             })))));
+
             dispatcher.register(Commands.literal("bal")
                     .executes(this::showSelfBalance)
                     .then(Commands.argument("player", EntityArgument.player())
@@ -242,7 +243,7 @@ public class EconomySUMMIT implements ModInitializer {
             ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
             double bal = EconomyManager.getBalance(target.getUUID());
             String sym = ModConfig.CONFIG.currencySymbol;
-            ctx.getSource().sendSuccess(() -> Component.literal("§e" + target.getName().getString() + "'s Balance: §f" + sym + String.format("%.2f", bal)), false);
+            ctx.getSource().sendSuccess(() -> Component.literal("§e" + target.getName().getString() + "'s Balance: §f" + sym + String.format("%.2f", bal)), true);
             return 1;
         } catch (Exception e) {
             return 0;

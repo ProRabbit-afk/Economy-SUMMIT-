@@ -1,5 +1,8 @@
 package com.summit.economy;
 
+import com.mojang.serialization.JsonOps;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -30,6 +33,18 @@ public class ShopGui {
             return BuiltInRegistries.ITEM.getOptional(id).orElse(Items.BARRIER);
         }
         return Items.BARRIER;
+    }
+
+    public static ItemStack createShopStack(ModConfig.ShopItemConfig shopItem, int count, HolderLookup.Provider registries) {
+        Item item = getItemFromString(shopItem.item);
+        ItemStack stack = new ItemStack(item, count);
+        if (shopItem.components != null && registries != null) {
+            DataComponentPatch.CODEC
+                    .parse(registries.createSerializationContext(JsonOps.INSTANCE), shopItem.components)
+                    .result()
+                    .ifPresent(stack::applyComponents);
+        }
+        return stack;
     }
 
     private static ItemStack createGrayGlass() {
@@ -120,25 +135,30 @@ public class ShopGui {
         int startIndex = safePage * itemsPerPage;
         int endIndex = Math.min(startIndex + itemsPerPage, category.items.size());
 
+        HolderLookup.Provider registries = player.level().registryAccess();
         String sym = ModConfig.CONFIG.currencySymbol;
         for (int i = startIndex; i < endIndex; i++) {
             ModConfig.ShopItemConfig shopItem = category.items.get(i);
             int guiSlot = i - startIndex;
-            Item item = getItemFromString(shopItem.item);
-            ItemStack stack = new ItemStack(item);
+            int qty = shopItem.getSafeQuantity();
+
+            ItemStack stack = createShopStack(shopItem, 1, registries);
+            stack.setCount(Math.min(qty, stack.getMaxStackSize()));
+
             List<Component> lore = new ArrayList<>();
+            String qtyLabel = qty > 1 ? " (" + qty + "x)" : "";
             if (shopItem.buyPrice > 0) {
-                lore.add(Component.literal("§7Buy: §c" + sym + formatMoney(shopItem.buyPrice)));
+                lore.add(Component.literal("§7Buy" + qtyLabel + ": §c" + sym + formatMoney(shopItem.buyPrice)));
             } else {
                 lore.add(Component.literal("§cBuying Disabled"));
             }
             if (shopItem.sellPrice > 0) {
-                lore.add(Component.literal("§7Sell: §a" + sym + formatMoney(shopItem.sellPrice)));
+                lore.add(Component.literal("§7Sell" + qtyLabel + ": §a" + sym + formatMoney(shopItem.sellPrice)));
             } else {
                 lore.add(Component.literal("§cSelling Disabled"));
             }
             lore.add(Component.literal("§8Click to buy / sell"));
-            lore.add(Component.literal("§8(Left: Buy 1 | Shift+Left: 64 | Right: Sell)"));
+            lore.add(Component.literal("§8(Left: Buy " + qty + " | Shift+Left: 64 | Right: Sell)"));
             stack.set(DataComponents.LORE, new ItemLore(lore));
             inv.setItem(guiSlot, stack);
         }
@@ -195,22 +215,27 @@ public class ShopGui {
                     }
                 }, Component.literal("§2Shop — " + cleanTitle)));
     }
+
     private static void handleTransaction(ServerPlayer player, ModConfig.ShopItemConfig shopItem, int button, boolean isShift) {
-        Item item = getItemFromString(shopItem.item);
-        if (item == Items.BARRIER) return;
+        HolderLookup.Provider registries = player.level().registryAccess();
+        ItemStack template = createShopStack(shopItem, 1, registries);
+        if (template.is(Items.BARRIER)) return;
+
+        int qty = shopItem.getSafeQuantity();
         String sym = ModConfig.CONFIG.currencySymbol;
-        ItemStack sample = new ItemStack(item);
-        String itemName = sample.getHoverName().getString();
+        String itemName = template.getHoverName().getString();
 
         if (button == 0) {
             if (shopItem.buyPrice <= 0) {
                 player.sendSystemMessage(Component.literal("§cBuying is disabled for " + itemName + "!"), true);
                 return;
             }
-            int amount = isShift ? Math.min(64, sample.getMaxStackSize()) : 1;
-            double totalCost = shopItem.buyPrice * amount;
+            int maxStack = template.getMaxStackSize();
+            int amount = isShift ? Math.min(64, maxStack) : Math.min(qty, maxStack);
+            double totalCost = (shopItem.buyPrice / qty) * amount;
+
             if (EconomyManager.removeBalance(player.getUUID(), totalCost)) {
-                ItemStack purchased = new ItemStack(item, amount);
+                ItemStack purchased = createShopStack(shopItem, amount, registries);
                 if (!player.getInventory().add(purchased)) {
                     dropAtPlayer(player, purchased);
                 }
@@ -223,10 +248,11 @@ public class ShopGui {
                 player.sendSystemMessage(Component.literal("§cSelling is disabled for " + itemName + "!"), true);
                 return;
             }
-            int maxToSell = isShift ? 2304 : 1;
-            int soldCount = removeItemsFromInventory(player.getInventory(), item, maxToSell);
+            int maxToSell = isShift ? 2304 : qty;
+            boolean matchComponents = shopItem.components != null;
+            int soldCount = removeItemsFromInventory(player.getInventory(), template, matchComponents, maxToSell);
             if (soldCount > 0) {
-                double earned = soldCount * shopItem.sellPrice;
+                double earned = (shopItem.sellPrice / qty) * soldCount;
                 EconomyManager.addBalance(player.getUUID(), earned);
                 player.sendSystemMessage(Component.literal("§aSold " + soldCount + "x " + itemName + " for " + sym + formatMoney(earned)), true);
             } else {
@@ -235,28 +261,33 @@ public class ShopGui {
         }
     }
 
-    private static int removeItemsFromInventory(Inventory inv, Item target, int maxAmount) {
+    private static int removeItemsFromInventory(Inventory inv, ItemStack template, boolean matchComponents, int maxAmount) {
         int remaining = maxAmount;
         int removed = 0;
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack stack = inv.getItem(i);
-            if (!stack.isEmpty() && stack.is(target)) {
-                int take = Math.min(remaining, stack.getCount());
-                stack.shrink(take);
-                removed += take;
-                remaining -= take;
-                if (remaining <= 0) break;
+            if (!stack.isEmpty()) {
+                boolean matches = matchComponents
+                        ? ItemStack.isSameItemSameComponents(stack, template)
+                        : stack.is(template.getItem());
+                if (matches) {
+                    int take = Math.min(remaining, stack.getCount());
+                    stack.shrink(take);
+                    removed += take;
+                    remaining -= take;
+                    if (remaining <= 0) break;
+                }
             }
         }
         return removed;
     }
 
-    private static double calculateSellContainerTotal(SimpleContainer sellInv) {
+    private static double calculateSellContainerTotal(SimpleContainer sellInv, HolderLookup.Provider registries) {
         double total = 0.0;
         for (int i = 0; i < 45; i++) {
             ItemStack stack = sellInv.getItem(i);
             if (!stack.isEmpty()) {
-                double price = EconomyManager.getSellPrice(stack.getItem());
+                double price = EconomyManager.getSellPrice(stack, registries);
                 if (price > 0) {
                     total += price * stack.getCount();
                 }
@@ -265,11 +296,11 @@ public class ShopGui {
         return total;
     }
 
-    private static void updateSellButton(SimpleContainer sellInv) {
+    private static void updateSellButton(SimpleContainer sellInv, HolderLookup.Provider registries) {
         for (int i = 45; i < 53; i++) {
             sellInv.setItem(i, createGrayGlass());
         }
-        double total = calculateSellContainerTotal(sellInv);
+        double total = calculateSellContainerTotal(sellInv, registries);
         String sym = ModConfig.CONFIG.currencySymbol;
         ItemStack confirm = new ItemStack(getItemFromString("minecraft:lime_stained_glass_pane"));
         confirm.set(DataComponents.CUSTOM_NAME, Component.literal("§a§l✔ Sell"));
@@ -281,8 +312,9 @@ public class ShopGui {
     }
 
     public static void openSellGui(ServerPlayer player) {
+        HolderLookup.Provider registries = player.level().registryAccess();
         SimpleContainer sellInv = new SimpleContainer(54);
-        updateSellButton(sellInv);
+        updateSellButton(sellInv, registries);
 
         player.openMenu(new SimpleMenuProvider((containerId, playerInventory, p) ->
                 new ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, sellInv, 6) {
@@ -291,18 +323,18 @@ public class ShopGui {
                         if (slotId >= 45 && slotId < 54) {
                             if (slotId == 53 && clicker instanceof ServerPlayer sp) {
                                 sellItemsInGui(sp, sellInv);
-                                updateSellButton(sellInv);
+                                updateSellButton(sellInv, sp.level().registryAccess());
                             }
                             return;
                         }
                         super.clicked(slotId, button, input, clicker);
-                        updateSellButton(sellInv);
+                        updateSellButton(sellInv, registries);
                     }
 
                     @Override
                     public ItemStack quickMoveStack(Player p, int slot) {
                         ItemStack moved = super.quickMoveStack(p, slot);
-                        updateSellButton(sellInv);
+                        updateSellButton(sellInv, registries);
                         return moved;
                     }
 
@@ -326,12 +358,13 @@ public class ShopGui {
     }
 
     private static void sellItemsInGui(ServerPlayer sp, SimpleContainer sellInv) {
+        HolderLookup.Provider registries = sp.level().registryAccess();
         double totalEarned = 0.0;
         int totalItems = 0;
         for (int i = 0; i < 45; i++) {
             ItemStack stack = sellInv.getItem(i);
             if (!stack.isEmpty()) {
-                double price = EconomyManager.getSellPrice(stack.getItem());
+                double price = EconomyManager.getSellPrice(stack, registries);
                 if (price > 0) {
                     totalEarned += price * stack.getCount();
                     totalItems += stack.getCount();
